@@ -10,7 +10,7 @@ Put a symlink to this script on your PATH (e.g. `ln -s "$PWD/cline-docker.sh" /u
 
 Only directories and regular files can be mounted. A read-write mount may not include this script's directory or any mounts.conf in use, because containers should not be able to modify their own permissions or entrypoints. Similarly, no mount may access a symlink inside a read-write mount, since an earlier session could have planted it.
 
-The mounts are the boundary. Cline approves every tool call by default (the TUI shows "Auto-approve all enabled"; Shift+Tab toggles it), and it has no root-owned settings file that could stop a session from approving its own actions. To have Cline ask before each tool call, create the container with `-- --auto-approve false`.
+Cline approves every tool call by default, and it has no root-owned settings file that could stop a session from approving its own actions. To have Cline ask before each tool call, create the container with `-- --auto-approve false`.
 
 ## Container Lifecycle
 
