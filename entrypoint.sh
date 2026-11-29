@@ -31,10 +31,10 @@ else
 fi
 
 # Directories mounted outside the working directory, one "<ro|rw> DIR" per
-# line, from cline-docker. Claude Code took these as --add-dir; Cline has no
-# such flag, so tell it about them in a global rule instead. The variable is
-# fixed when the container is created, and cline-docker leaves it unset when
-# the rule's directory would land in a mount.
+# line, from cline-docker. Cline has no add-dir flag, so tell it about them 
+# in a global rule instead. The variable is fixed when the container is 
+# created, and cline-docker leaves it unset when the rule's directory would 
+# land in a mount.
 rule="$HOME/Documents/Cline/Rules/cline-docker-mounts.md"
 write_mounts_rule() {
   local mode dir

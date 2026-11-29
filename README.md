@@ -43,7 +43,7 @@ Auth, settings, MCP servers and session history persist in a config volume per m
 
 ## MCP servers
 
-mcp-servers.json is baked into the image and merged into Cline's MCP settings each time a container starts, so servers added to it show up after a rebuild. Fields set there win; OAuth tokens and on/off toggles Cline stores for the same server are kept, as are servers added at runtime with `cline mcp add`. Entries use Cline's format, where each server has a `transport` of type `stdio`, `sse` or `streamableHttp`. A single invalid entry (Claude Code's `"type": "http"`, for example) makes Cline ignore every server, so check them with `cline config mcp` in `cline-docker --shell` after a change.
+mcp-servers.json is baked into the image and merged into Cline's MCP settings each time a container starts, so servers added to it show up after a rebuild. Fields set there win; OAuth tokens and on/off toggles Cline stores for the same server are kept, as are servers added at runtime with `cline mcp add`. Entries use Cline's format, where each server has a `transport` of type `stdio`, `sse` or `streamableHttp`. A single invalid entry makes Cline ignore every server, so check them with `cline config mcp` in `cline-docker --shell` after a change.
 
 ## Skills
 

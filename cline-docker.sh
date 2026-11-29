@@ -288,10 +288,9 @@ case "$workdir" in /*) ;; *) workdir="/workspace/$workdir" ;; esac
 [ "$workdir" = "/" ] || workdir="${workdir%/}"
 
 # Directories mounted outside the working directory, as "<ro|rw> DIR" lines.
-# Claude Code took these as --add-dir; Cline has no such flag (and doesn't
-# confine its tools to the working directory), so the entrypoint lists them
-# in a global Cline rule instead, unless that rule would be written into a
-# mount.
+# Cline has no add-dir flag (and doesn't confine its tools to the working 
+# directory), so the entrypoint lists them in a global Cline rule instead, 
+# unless that rule would be written into a mount.
 extra_dirs=""
 for ((i = 0; i < ${#mount_srcs[@]}; i++)); do
   [ -d "${mount_srcs[i]}" ] || continue
