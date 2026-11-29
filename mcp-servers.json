@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "sequential-thinking": {
+      "transport": {
+        "type": "stdio",
+        "command": "mcp-server-sequential-thinking",
+        "args": [],
+        "env": {}
+      }
+    },
+    "memory": {
+      "transport": {
+        "type": "stdio",
+        "command": "mcp-server-memory",
+        "args": [],
+        "env": {
+          "MEMORY_FILE_PATH": "/home/node/.cline/mcp-memory.jsonl"
+        }
+      }
+    },
+    "context7": {
+      "transport": {
+        "type": "streamableHttp",
+        "url": "https://mcp.context7.com/mcp"
+      }
+    }
+  }
+}

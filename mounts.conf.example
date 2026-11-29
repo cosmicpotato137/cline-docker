@@ -1,0 +1,4 @@
+rw /absolute/path
+ro ./relative/path
+ro path/to/file.md
+# comment not read
