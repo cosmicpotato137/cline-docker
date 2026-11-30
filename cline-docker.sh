@@ -236,22 +236,30 @@ for f in ${mounts_files[@]+"${mounts_files[@]}"}; do
   read_mounts_file "$f"
 done
 
-# Default skills directory next to this script, mounted read-only so every
-# container gets the same baseline set of skills. The destination is internal
-# plumbing, so the mounts rule excludes it (see the extra_dirs loop below).
-skills_dest="/home/node/cline-docker-skills"
-if [ -d "$script_dir/skills" ]; then
-  add_mount ro "$script_dir/skills" "$skills_dest"
-fi
-
-# Tell the entrypoint where to find skills so it can seed the config volume.
-if [ -d "$script_dir/skills" ]; then
-  env_args+=(-e "CLINE_DOCKER_SKILLS_DIR=$skills_dest")
-fi
-if [ ${#mount_dests[@]} -gt 0 ]; then
-  env_args+=(-e "CLINE_DOCKER_MOUNT_DESTS=$(printf '%s
-' "${mount_dests[@]}")")
-fi
+# Skills: mount the global (~/.cline/skills) and project-local (./.cline/skills)
+# skills directories read-only at the locations where Cline loads them. The
+# destinations are internal plumbing, excluded from the extra-dirs rule below.
+skills_dests=()
+is_skills_dest() {
+  local d
+  for d in ${skills_dests[@]+"${skills_dests[@]}"}; do
+    [ "$1" = "$d" ] && return 0
+  done
+  return 1
+}
+add_skills_dir() {
+  local host="$1" dest="$2" resolved i
+  [ -d "$host" ] || return 0
+  resolved="$(resolve "$host")"
+  # Skip a host already mounted, e.g. ~/.cline/skills when run from $HOME.
+  for i in "${!mount_srcs[@]}"; do
+    [ "${mount_srcs[i]}" != "$resolved" ] || return 0
+  done
+  add_mount ro "$host:$dest"
+  skills_dests+=("$dest")
+}
+add_skills_dir "$HOME/.agents/skills" "/home/node/.cline/skills"
+add_skills_dir "$folder/.agents/skills" "/workspace/.cline/skills"
 
 # Refuse to mount this script or the parent directory
 for ((i = 0; i < ${#mount_srcs[@]}; i++)); do
@@ -294,7 +302,7 @@ case "$workdir" in /*) ;; *) workdir="/workspace/$workdir" ;; esac
 extra_dirs=""
 for ((i = 0; i < ${#mount_srcs[@]}; i++)); do
   [ -d "${mount_srcs[i]}" ] || continue
-  [ "${mount_dests[i]}" != "$skills_dest" ] || continue
+  is_skills_dest "${mount_dests[i]}" && continue
   case "${mount_dests[i]}/" in
     "${workdir%/}/"*) ;;
     *) extra_dirs+="${mount_modes[i]} ${mount_dests[i]}"$'\n' ;;

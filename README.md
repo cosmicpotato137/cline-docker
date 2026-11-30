@@ -47,9 +47,14 @@ mcp-servers.json is baked into the image and merged into Cline's MCP settings ea
 
 ## Skills
 
-A `skills/` directory next to this script (or in `CLINE_DOCKER_DIR`) is mounted read-only into every container, and its subdirectories — each a [Cline skill](https://docs.cline.bot/customization/skills) (a folder with a `SKILL.md`) — are copied into `~/.cline/skills` on the config volume when the container starts. Any `skills/` subdirectory inside a mounted directory is seeded the same way.
+Two skills directories are mounted read-only at the locations where Cline loads them:
 
-Skills are seeded when the container starts, so like the mount set they are fixed when the container is created: after adding or changing a skill, remove and recreate the container (or `docker restart` it) to pick it up.
+- `~/.cline/skills` — global skills, mounted at `~/.cline/skills` in the container
+- `./.cline/skills` — project skills found in the folder you run `cline-docker` from, mounted at `/workspace/.cline/skills`
+
+Each subdirectory is a [Cline skill](https://docs.cline.bot/customization/skills) (a folder with a `SKILL.md`).
+
+The skill mounts are fixed when the container is created: if a directory didn't exist yet, remove and recreate the container (or `docker restart` it) to add it. Changes to files inside an already-mounted skills directory are visible immediately.
 
 ## Environment
 

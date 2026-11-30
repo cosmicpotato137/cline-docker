@@ -54,40 +54,4 @@ if [ -n "${CLINE_DOCKER_EXTRA_DIRS:-}" ]; then
   write_mounts_rule || warn "could not write $rule"
 fi
 
-# Collect skills from the default skills directory and from any skills/
-# subdirectories found in mounted directories, then seed them into the
-# config volume so Cline can load them the next time a container starts.
-seed_skills() {
-  local skills_dir="${CLINE_DIR:-$HOME/.cline}/skills"
-  mkdir -p "$skills_dir"
-
-  # Copy every subdirectory of SRC (each one is a skill) into skills_dir,
-  # re-copying a skill when it is missing or has changed.
-  copy_skills() {
-    local src="$1" dir name dest
-    [ -d "$src" ] || return 0
-    for dir in "$src"/*/; do
-      [ -d "$dir" ] || continue
-      name="$(basename "$dir")"
-      dest="$skills_dir/$name"
-      if [ ! -d "$dest" ] || ! diff -rq "$dir" "$dest" >/dev/null 2>&1; then
-        rm -rf "$dest"
-        cp -r "$dir" "$dest"
-      fi
-    done
-  }
-
-  # Default skills directory mounted from cline-docker.sh's folder.
-  if [ -n "${CLINE_DOCKER_SKILLS_DIR:-}" ]; then
-    copy_skills "$CLINE_DOCKER_SKILLS_DIR"
-  fi
-
-  # Skills in skills/ subdirectories of any mounted directory.
-  while IFS= read -r mount_dest; do
-    [ -n "$mount_dest" ] || continue
-    copy_skills "$mount_dest/skills"
-  done <<< "${CLINE_DOCKER_MOUNT_DESTS:-}"
-}
-seed_skills
-
 exec "$@"
