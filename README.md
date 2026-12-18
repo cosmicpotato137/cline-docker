@@ -47,14 +47,13 @@ mcp-servers.json is baked into the image and merged into Cline's MCP settings ea
 
 ## Skills
 
-Two skills directories are mounted read-only at the locations where Cline loads them:
+Skills live in `.agents/skills` folders, one [Cline skill](https://docs.cline.bot/customization/skills) per subfolder (a folder with a `SKILL.md`). Cline reads `.agents/skills` only in the working directory and in `~`, so the others are mounted where Cline finds them:
 
-- `~/.cline/skills` — global skills, mounted at `~/.cline/skills` in the container
-- `./.cline/skills` — project skills found in the folder you run `cline-docker` from, mounted at `/workspace/.cline/skills`
+- `~/.agents/skills`: global skills, mounted **read-only** at `~/.cline/skills`.
+- Each skill in every other `.agents/skills` inside a mounted directory, at any depth (`node_modules` and `.git` are skipped): mounted with the mode of the mount it sits in, so skills in an `rw` mount stay editable. Each skill is mounted at `~/.agents/skills/<skill>` in the container, because Cline has no `--add-dir`. A skill whose name is already taken is skipped with a warning, and so is a symlinked skill folder.
+- `./.agents/skills` in the folder you run `cline-docker` from, when no mount already holds it: mounted read-only at `/workspace/.cline/skills`.
 
-Each subdirectory is a [Cline skill](https://docs.cline.bot/customization/skills) (a folder with a `SKILL.md`).
-
-The skill mounts are fixed when the container is created: if a directory didn't exist yet, remove and recreate the container (or `docker restart` it) to add it. Changes to files inside an already-mounted skills directory are visible immediately.
+These mounts are fixed when the container is created, down to the individual skill. To pick up a skill created later, remove the container and run again. Changes inside an already-mounted skill show up immediately. Skills found inside mounts don't change the config volume, so adding one keeps your login.
 
 ## Environment
 

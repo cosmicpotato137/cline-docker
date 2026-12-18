@@ -218,10 +218,13 @@ read_mounts_file() {
   done < "$file"
 }
 
-# Hash of the mount set, used to name its config volume.
+# Hash of the mount set, used to name its config volume. Skills found inside
+# mounts grant no access of their own, so they're left out: adding one keeps
+# the same volume (and login).
 mount_set_hash() {
   local i
   for ((i = 0; i < ${#mount_srcs[@]}; i++)); do
+    case "${mount_dests[i]}" in "$agent_skills_root"/*) continue ;; esac
     echo "${mount_modes[i]} ${mount_srcs[i]} ${mount_dests[i]}"
   done | LC_ALL=C sort | sha256 | cut -c1-12
 }
@@ -236,9 +239,20 @@ for f in ${mounts_files[@]+"${mounts_files[@]}"}; do
   read_mounts_file "$f"
 done
 
-# Skills: mount the global (~/.cline/skills) and project-local (./.cline/skills)
-# skills directories read-only at the locations where Cline loads them. The
-# destinations are internal plumbing, excluded from the extra-dirs rule below.
+case "$workdir" in /*) ;; *) workdir="/workspace/$workdir" ;; esac
+[ "$workdir" = "/" ] || workdir="${workdir%/}"
+
+# Skills. Cline reads .agents/skills only in the working directory and in ~,
+# so skills elsewhere are mounted again where Cline loads them:
+# - global ~/.agents/skills: read-only at ~/.cline/skills.
+# - each skill in every other .agents/skills inside a directory mount: with
+#   that mount's mode, at $agent_skills_root/<skill>. Cline has no add-dir
+#   flag, so this global directory is the one place they all load from.
+# - ./.agents/skills of the run folder, unless a mount already holds it:
+#   read-only at /workspace/.cline/skills.
+# These destinations are plumbing, excluded from the extra-dirs rule below.
+agent_skills_root=/home/node/.agents/skills
+user_mounts=${#mount_srcs[@]}
 skills_dests=()
 is_skills_dest() {
   local d
@@ -247,19 +261,66 @@ is_skills_dest() {
   done
   return 1
 }
+# add_skills_dir MODE HOST DEST: mount directory HOST at DEST, unless HOST or
+# DEST is mounted already (e.g. ~/.agents/skills when ~ is mounted).
 add_skills_dir() {
-  local host="$1" dest="$2" resolved i
-  [ -d "$host" ] || return 0
+  local mode="$1" host="$2" dest="$3" resolved i
+  [ -d "$host" ] || return 1
   resolved="$(resolve "$host")"
-  # Skip a host already mounted, e.g. ~/.cline/skills when run from $HOME.
   for i in "${!mount_srcs[@]}"; do
-    [ "${mount_srcs[i]}" != "$resolved" ] || return 0
+    [ "${mount_srcs[i]}" != "$resolved" ] && [ "${mount_dests[i]}" != "$dest" ] || return 1
   done
-  add_mount ro "$host:$dest"
+  add_mount "$mode" "$host:$dest"
   skills_dests+=("$dest")
 }
-add_skills_dir "$HOME/.agents/skills" "/home/node/.cline/skills"
-add_skills_dir "$folder/.agents/skills" "/workspace/.cline/skills"
+# owner_mount PATH: print the index of the user mount that container PATH is
+# seen through (the one with the deepest destination containing it), or -1.
+owner_mount() {
+  local i best=-1
+  for ((i = 0; i < user_mounts; i++)); do
+    is_within "$1" "${mount_dests[i]}" || continue
+    if [ "$best" -lt 0 ] || [ ${#mount_dests[i]} -gt ${#mount_dests[best]} ]; then best=$i; fi
+  done
+  echo "$best"
+}
+# in_user_mount HOST: true if host path HOST lies inside a user mount.
+in_user_mount() {
+  local i resolved
+  resolved="$(resolve "$1")"
+  for ((i = 0; i < user_mounts; i++)); do
+    is_within "$resolved" "${mount_srcs[i]}" && return 0
+  done
+  return 1
+}
+
+global_skills=""
+if [ -d "$HOME/.agents/skills" ]; then global_skills="$(resolve "$HOME/.agents/skills")"; fi
+add_skills_dir ro "$HOME/.agents/skills" /home/node/.cline/skills || true
+for ((i = 0; i < user_mounts; i++)); do
+  [ -d "${mount_srcs[i]}" ] || continue
+  # find doesn't follow symlinks, so none sit on the way to a match.
+  while IFS= read -r -d '' found; do
+    dest="${mount_dests[i]}${found#"${mount_srcs[i]%/}"}"
+    # Skip the global skills, one hidden by a deeper mount (that mount's own
+    # scan covers it) and the working directory's, which Cline reads in place.
+    [ "$found" != "$global_skills" ] && [ "$(owner_mount "$dest")" = "$i" ] &&
+      [ "$dest" != "$workdir/.agents/skills" ] || continue
+    for skill in "$found"/*/; do
+      skill="${skill%/}"
+      [ -f "$skill/SKILL.md" ] && [ ! -L "$skill" ] || continue
+      name="$(basename "$skill")"
+      if [ -e "$HOME/.agents/skills/$name" ] || is_skills_dest "$agent_skills_root/$name"; then
+        warn "skipping skill $skill: another skill is named '$name'"
+        continue
+      fi
+      add_skills_dir "${mount_modes[i]}" "$skill" "$agent_skills_root/$name" || true
+    done
+  done < <(find "${mount_srcs[i]}" \( -name node_modules -o -name .git \) -prune \
+             -o -path '*/.agents/skills' -type d -print0 -prune 2>/dev/null)
+done
+if [ -d "$folder/.agents/skills" ] && ! in_user_mount "$folder/.agents/skills"; then
+  add_skills_dir ro "$folder/.agents/skills" /workspace/.cline/skills || true
+fi
 
 # Refuse to mount this script or the parent directory
 for ((i = 0; i < ${#mount_srcs[@]}; i++)); do
@@ -291,9 +352,6 @@ done
 # One config volume per mount set: hooks, settings or MCP servers a session
 # writes there only reach later sessions with the same access.
 volume="${CLINE_DOCKER_VOLUME:-cline-docker-config-$(mount_set_hash)}"
-
-case "$workdir" in /*) ;; *) workdir="/workspace/$workdir" ;; esac
-[ "$workdir" = "/" ] || workdir="${workdir%/}"
 
 # Directories mounted outside the working directory, as "<ro|rw> DIR" lines.
 # Cline has no add-dir flag (and doesn't confine its tools to the working 
